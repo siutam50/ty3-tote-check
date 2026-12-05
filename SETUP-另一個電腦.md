@@ -18,7 +18,8 @@ npm run dev
 
 ## 正式版（只係用、唔使改 code）
 
-直接開：https://ty3-tote-check.apps.grok.bot
+直接開：https://siutam50.github.io/ty3-tote-check/  
+（舊版：https://ty3-tote-check.apps.grok.bot）
 
 ## 注意
 
