@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+TY3_Tote_Check_portable.zip
+.vite/
+.tools/
+playwright-report/
+test-results/

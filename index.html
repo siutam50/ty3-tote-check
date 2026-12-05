@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1419">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TY3 Tote Check">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>TY3 Tote Check</title>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= CHECK VIEW ================= -->
+  <div id="viewCheck">
+    <div class="hdr">
+      <h1>TY3 Tote Check</h1>
+      <button class="date" id="btnDate">--</button>
+    </div>
+
+    <div class="sec-timer hidden" id="secTimer" aria-live="polite">
+      <label class="sec-timer-edit" for="timerDisp">
+        <span class="sec-timer-hint">可改</span>
+        <input type="text" class="sec-timer-time" id="timerDisp" value="30:00"
+               inputmode="numeric" autocomplete="off" spellcheck="false"
+               aria-label="倒數時長 MM:SS 或分鐘" title="撳呢度改時長（例 30:00 或 45）">
+      </label>
+      <div class="sec-timer-btns">
+        <button type="button" class="sec-timer-btn" id="timerStart">Start</button>
+        <button type="button" class="sec-timer-btn" id="timerStop">Stop</button>
+        <button type="button" class="sec-timer-btn" id="timerReset">Reset</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="tabs"></div>
+
+    <div id="rollBar" class="warnbox hidden" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span id="rollTxt" style="flex:1;min-width:150px"></span>
+      <span style="display:flex;gap:8px">
+        <button class="btn2" id="btnRollNew" style="padding:8px 12px;font-size:13px">開新一日</button>
+        <button class="btn2" id="btnRollStay" style="padding:8px 12px;font-size:13px">繼續舊日</button>
+      </span>
+    </div>
+
+    <div class="big">
+      <div class="sn" id="curName">—</div>
+      <div class="frac"><span id="curPass">0</span><span class="sl">/</span><span id="curTotal">0</span></div>
+      <div class="sub" id="curSub">pass / 已檢查總數</div>
+    </div>
+
+    <button class="btn btn-pass" id="btnPass">PASS</button>
+    <button class="btn btn-fail" id="btnFail">FAIL</button>
+
+    <div class="row">
+      <button class="btn2" id="btnUndo">↩ 撤銷上一步</button>
+      <button class="btn2" id="btnReset">重設此 section</button>
+    </div>
+    <button class="btn2" id="btnResetAll" style="width:100%;margin-top:10px">重設所有 section</button>
+
+    <div class="fails">
+      <div class="ft" id="failsTitle">此 section 的 fail 紀錄</div>
+      <div id="failList"></div>
+    </div>
+  </div>
+
+  <!-- ================= EXPORT VIEW ================= -->
+  <div id="viewExport" class="hidden">
+    <div class="hdr">
+      <h1>出訊息</h1>
+      <button class="date" id="btnBack">返回</button>
+    </div>
+    <div id="expWarn"></div>
+    <pre class="msg" id="expMsg"></pre>
+    <button class="btn2 primary" id="btnCopy" style="width:100%;padding:16px;font-size:16px;font-weight:700">複製文字</button>
+    <button class="btn2 primary" id="btnPpt" style="width:100%;padding:16px;font-size:16px;font-weight:700;margin-top:10px">📊 預覽 PPT → 下載並分享 WhatsApp</button>
+    <div class="row">
+      <button class="btn2" id="btnShare">分享到 WhatsApp</button>
+      <button class="btn2" id="btnSavePhotos">儲存相片（已改名）</button>
+    </div>
+    <a class="btn2" id="btnTutorial" href="/TY3_Tote_Check_使用教學.pptx" download="TY3_Tote_Check_使用教學.pptx"
+       style="display:block;width:100%;padding:14px;font-size:15px;font-weight:700;text-align:center;text-decoration:none;margin-top:10px;box-sizing:border-box">📘 下載使用教學 PPT</a>
+    <div class="note" id="photoNote"></div>
+  </div>
+
+  <!-- ================= SETTINGS VIEW ================= -->
+  <div id="viewSet" class="hidden">
+    <div class="hdr">
+      <h1>設定</h1>
+      <button class="date" id="btnBk2">⬇ 備份</button>
+      <button class="date" id="btnBkRestore">⬆ 還原</button>
+      <button class="date" id="btnBack2">返回</button>
+      <input type="file" id="bkFile" accept=".json,application/json" style="display:none">
+    </div>
+    <div class="field">
+      <label>檢查日期</label>
+      <input type="date" id="setDate">
+    </div>
+    <div class="field">
+      <label>4 個 Section 名稱（右邊「雙空格」＝冒號後用兩個空格，例如 PTT）</label>
+      <div id="setSecs"></div>
+    </div>
+    <div class="field">
+      <label>Fail Reason 選項（每行一個）</label>
+      <textarea id="setReasons" rows="8" style="width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font-size:15px;font-family:inherit;resize:vertical"></textarea>
+    </div>
+    <div class="row">
+      <button class="btn2" id="btnSaveSet">儲存設定</button>
+      <button class="btn2" id="btnClearAll">清空今日紀錄</button>
+    </div>
+    <div class="note">設定只影響本機。換部電話或清瀏覽器資料就會重設。<br>Tote check 影嘅相會暫存本機，約 48 小時後自動刪除。</div>
+  </div>
+
+</div>
+
+<div class="bar">
+  <div class="inner bar-nav">
+    <button class="btn2 primary" id="btnGoCheck">計數器</button>
+    <button class="btn2" id="btnGoExport">出訊息</button>
+    <button class="btn2" id="btnGoSet">⚙ 設定</button>
+  </div>
+</div>
+
+<!-- FAIL sheet -->
+<div class="mask" id="maskFail">
+  <div class="sheet fail-sheet">
+    <h2 id="failTitle">Fail reason</h2>
+    <div class="chips" id="reasonChips"></div>
+    <div class="ruleNote" id="gateNote">① 揀 fail reason　② 影問題相　③ 影箱號相　④ 確認</div>
+    <div class="hintBox hidden" id="hintBox"></div>
+    <div id="capWrap" class="hidden">
+      <label class="capLabel" for="capInput">Caption（揀「其他」必須填寫 — 會寫入相片檔名）</label>
+      <textarea id="capInput" rows="2" placeholder="例如：箱蓋變形"></textarea>
+    </div>
+    <div class="camRow">
+      <div class="camCol">
+        <div class="camHd">① 問題相（最少 1 張）</div>
+        <div class="thumbs" id="thumbs"></div>
+        <label class="cam" id="camLabel">
+          <span id="camTxt">📷 影問題相（一禁即開相機）</span>
+          <input type="file" id="fileInput" accept="image/*" capture="environment" style="display:none">
+        </label>
+      </div>
+      <div class="camCol">
+        <div class="camHd">② 箱號／Waybill 相（必須 1 張 · 離線自動讀）</div>
+        <div class="thumbs" id="boxThumbs"></div>
+        <label class="cam" id="boxLabel">
+          <span id="boxTxt">📷 影箱號相（一禁即開相機）</span>
+          <input type="file" id="boxInput" accept="image/*" capture="environment" style="display:none">
+        </label>
+        <label class="capLabel" for="boxNoInput" style="margin-top:10px">箱號／Waybill（填咗會自動印入 PPT）</label>
+        <div id="boxOcrTag" class="ocrTag" style="display:none"></div>
+        <input type="text" id="boxNoInput" inputmode="text" autocomplete="off"
+               placeholder="自動讀入後會顯示喺呢度（亦可人手改）">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn2" id="btnCancelFail">取消</button>
+      <button class="btn2 primary" id="btnSaveFail">確認 fail</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PPT 預覽 → WhatsApp ================= -->
+<div class="mask" id="maskPpt">
+  <div class="sheet ppt-sheet">
+    <div class="ppt-head">
+      <h2 id="pptTitle">PPT 預覽</h2>
+      <button class="date" type="button" id="btnPptClose">關閉</button>
+    </div>
+    <div class="ruleNote" id="pptNote">生成後可先望預覽，再一掣下載並分享</div>
+    <div id="pptPreview" class="ppt-preview" aria-live="polite"></div>
+    <div class="ppt-foot">
+      <div class="note" id="pptShareTip" style="margin:0 0 8px">一掣：下載 PPT ＋ 打開系統分享清單（同上面「分享到 WhatsApp」一樣揀 WhatsApp）</div>
+      <button class="btn2 primary" id="btnPptShareWa" style="width:100%;padding:16px;font-size:16px;font-weight:700" disabled>下載 PPT 並分享去 WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
