@@ -2,7 +2,7 @@
 
 現場 tote 品質檢查（手機網頁／PWA）：PASS／FAIL 計數、影相紀錄、**離線 OCR／掃碼讀箱號與 Waybill**，一掣出 `.pptx`。
 
-**正式版（公開 HTTPS／可離線）：** https://siutam50.github.io/ty3-tote-check/
+**正式版（公開 HTTPS／可離線）：** https://ty3-tote-check.apps.grok.bot/
 
 手機用瀏覽器開一次即可快取；之後可加到主畫面，無網都用得。
 
