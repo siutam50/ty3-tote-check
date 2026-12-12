@@ -1,5 +1,6 @@
 /**
  * Offline box / waybill reader.
+ * OCR: tesseract.js LSTM + tessdata_fast eng (small/fast offline model).
  * Targets:
  *  1) Yellow tote label: 1200051469-3 (above QR)
  *  2) Blue tote label: 1400004199 (below barcode)
@@ -76,7 +77,10 @@ export async function ensureOcr() {
       corePath: `${OCR_BASE}tesseract-core-simd-lstm.wasm.js`,
       langPath: OCR_BASE,
       workerBlobURL: false,
+      gzip: true,
+      // Pack tessdata_fast eng.traineddata.gz (~2MB); avoid IndexedDB stale best model.
       cacheMethod: "none",
+      cachePath: "ty3-ocr-tessdata-fast-v1",
     });
     await workerPromise;
     status.ok = true;
