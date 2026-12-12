@@ -7,6 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TY3 Tote Check">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>TY3 Tote Check</title>
 </head>
@@ -19,6 +20,7 @@
       <h1>TY3 Tote Check</h1>
       <button class="date" id="btnDate">--</button>
     </div>
+    <div id="offlineBanner" class="offline-banner state-caching" role="status" aria-live="polite">正在準備離線…</div>
 
     <div class="sec-timer hidden" id="secTimer" aria-live="polite">
       <label class="sec-timer-edit" for="timerDisp">
@@ -109,7 +111,7 @@
       <button class="btn2" id="btnSaveSet">儲存設定</button>
       <button class="btn2" id="btnClearAll">清空今日紀錄</button>
     </div>
-    <div class="note">設定只影響本機。換部電話或清瀏覽器資料就會重設。<br>Tote check 影嘅相會暫存本機，約 48 小時後自動刪除。</div>
+    <div class="note">設定只影響本機。換部電話或清瀏覽器資料就會重設。<br>Tote check 影嘅相會暫存本機，約 48 小時後自動刪除。<br><br><b>離線用法：</b>用 Wi‑Fi／數據打開一次，等到頂部顯示「已可離線使用」，再喺瀏覽器選「加到主畫面」。之後無網都可以由主畫面圖示開啟。</div>
   </div>
 
 </div>
