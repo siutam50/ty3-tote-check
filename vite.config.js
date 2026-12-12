@@ -18,7 +18,8 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["ocr/**/*", "icons/**/*"],
+      injectRegister: false,
+      includeAssets: ["ocr/**/*", "icons/**/*", "TY3_Tote_Check_使用教學.pptx"],
       manifest: {
         name: "TY3 Tote Check",
         short_name: "TY3 Check",
@@ -35,18 +36,24 @@ export default defineConfig({
             src: "icons/icon-192.png",
             sizes: "192x192",
             type: "image/png",
+            purpose: "any",
           },
           {
             src: "icons/icon-512.png",
             sizes: "512x512",
             type: "image/png",
+            purpose: "any maskable",
           },
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,wasm,gz}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,wasm,gz,pptx,webmanifest}"],
         maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,
         navigateFallback: "index.html",
+        navigateFallbackDenylist: [/^\/__cursor/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
       },
       devOptions: {
         enabled: false,
