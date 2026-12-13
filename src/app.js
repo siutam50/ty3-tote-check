@@ -1376,10 +1376,15 @@ function downscale(file) {
 /* ---------------- export ---------------- */
 function buildMessage() {
   var out = dmy(S.date) + "\n" + "TY3是日tote checking\n";
+  var sumPass = 0;
+  var sumTotal = 0;
   S.sections.forEach(function (s) {
     var total = s.pass + s.fail;
+    sumPass += s.pass;
+    sumTotal += total;
     out += s.name + ":" + (s.dbl ? "  " : " ") + s.pass + "/" + total + " pass\n";
   });
+  out += "total: " + sumPass + "/" + sumTotal + " pass\n";
   return out;
 }
 
