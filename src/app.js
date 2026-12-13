@@ -25,7 +25,7 @@ var DEFAULT_STATE = function () {
       { id: "s3", name: "Goodsin", dbl: false, pass: 0, fail: 0 }
     ],
     reasons: [
-      "箱內污漕",
+      "箱內污漕/有塵埃",
       "箱內無放墊底紙",
       "貨品有污跡/表面有塵埃",
       "貨品磨花/甩色",
@@ -79,7 +79,7 @@ function saveState() {
 
 /* ---------------- 版本升級：舊存檔自動轉新格式 ---------------- */
 var S_DEFAULT_REASONS = [
-  "箱內污漕",
+  "箱內污漕/有塵埃",
   "箱內無放墊底紙",
   "貨品有污跡/表面有塵埃",
   "貨品磨花/甩色",
@@ -94,7 +94,7 @@ var S_DEFAULT_REASONS = [
 
 /* 同類別同一色（fail 掣 chips） */
 var REASON_CAT = {
-  "箱內污漕": "box",
+  "箱內污漕/有塵埃": "box",
   "箱內無放墊底紙": "box",
   "貨品有污跡/表面有塵埃": "goods",
   "貨品磨花/甩色": "goods",
@@ -116,19 +116,19 @@ function reasonCat(r) {
   return "misc";
 }
 
-var SCHEMA = 4;
+var SCHEMA = 5;
 
 /* 舊 reason → 新 reason */
 var REASON_MAP = {
   "破損": "貨品破損",
-  "污漬/濕": "箱內污漕",
+  "污漬/濕": "箱內污漕/有塵埃",
   "標籤錯/無標籤": "食品標籤錯/無標籤/標籤甩色",
   "標籤錯/無標籤/標籤甩色": "食品標籤錯/無標籤/標籤甩色",
   "過滿/爆箱": "其他",
   "錯放/非本公司": "其他",
   "未歸還": "其他",
-  "箱內污箱/有塵埃": "箱內污漕",
-  "箱內污漕/有塵埃": "箱內污漕",
+  "箱內污箱/有塵埃": "箱內污漕/有塵埃",
+  "箱內污漕": "箱內污漕/有塵埃",
   "貨品破損/有皺褶": "貨品破損",
   "錯ean code": "錯EAN Code",
   "錯ean Code": "錯EAN Code",
@@ -146,7 +146,7 @@ var OLD_REASONS = [
   "錯放/非本公司",
   "未歸還",
   "箱內污箱/有塵埃",
-  "箱內污漕/有塵埃",
+  "箱內污漕",
   "標籤錯/無標籤/標籤甩色",
   "貨品破損/有皺褶",
   "錯ean code",
@@ -178,9 +178,9 @@ function upgradeState(d) {
     if (nm === "" || OLD_SECNAMES.indexOf(nm) >= 0) s3.name = "Goodsin";
   }
 
-  /* 2) reasons：升到 schema 4 清單（箱內污漕等）；自訂項保留 */
+  /* 2) reasons：升到 schema 5 清單（箱內污漕/有塵埃）；自訂項保留 */
   var reasonsOutOfDate =
-    prevVer < 4 ||
+    prevVer < 5 ||
     !Array.isArray(d.reasons) ||
     d.reasons.length !== S_DEFAULT_REASONS.length ||
     !S_DEFAULT_REASONS.every(function (r) { return d.reasons.indexOf(r) >= 0; });
@@ -816,7 +816,7 @@ function openFailSheet(failId) {
 
 /* 每個 fail reason 應該影咩（揀完 reason 即時提示） */
 var PHOTO_HINT = {
-  "箱內污漕": "影箱內：俯拍底部同四邊角，見到污漬／塵埃範圍",
+  "箱內污漕/有塵埃": "影箱內：俯拍底部同四邊角，見到污漬／塵埃範圍",
   "箱內無放墊底紙": "影箱底：見到直接放貨、冇墊底紙",
   "貨品有污跡/表面有塵埃": "影貨品表面污跡／塵埃特寫，光線要夠",
   "貨品磨花/甩色": "影磨花、甩色位特寫，光線要夠見到色差",
