@@ -31,12 +31,42 @@ export function markOfflineReady() {
   setOfflineUi(navigator.onLine ? "ready" : "offline");
 }
 
+export function clearOfflineReady() {
+  try {
+    localStorage.removeItem(LS_READY);
+  } catch (_) {}
+}
+
 export function isOfflineReady() {
   try {
     return localStorage.getItem(LS_READY) === "1";
   } catch (_) {
     return false;
   }
+}
+
+/** Workbox / VitePWA precache present? */
+export async function hasOfflineCache() {
+  if (!("caches" in window)) return false;
+  try {
+    const keys = await caches.keys();
+    return keys.some((k) => /workbox|precache/i.test(k));
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Sticky LS 「ready」要對到真有 cache；否則清旗標，避免清咗 cache 後仍顯示可離線。
+ */
+export async function reconcileOfflineReady() {
+  if (!isOfflineReady()) return false;
+  const ok = await hasOfflineCache();
+  if (!ok) {
+    clearOfflineReady();
+    return false;
+  }
+  return true;
 }
 
 export function initOfflineUi() {
@@ -47,6 +77,19 @@ export function initOfflineUi() {
   } else {
     setOfflineUi("caching");
   }
+
+  /* 非同步核對 cache，修正 sticky LS 假陽性 */
+  reconcileOfflineReady()
+    .then((ok) => {
+      if (!navigator.onLine) {
+        setOfflineUi(ok ? "offline" : "error");
+        return;
+      }
+      if (ok && navigator.serviceWorker?.controller) setOfflineUi("ready");
+      else if (!ok && !navigator.serviceWorker?.controller) setOfflineUi("caching");
+      else if (!ok) setOfflineUi("caching");
+    })
+    .catch(() => {});
 
   window.addEventListener("online", () => {
     setOfflineUi(isOfflineReady() ? "ready" : "caching");

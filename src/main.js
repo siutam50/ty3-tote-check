@@ -6,6 +6,7 @@ import {
   markOfflineReady,
   setOfflineUi,
   isOfflineReady,
+  hasOfflineCache,
 } from "./offline.js";
 
 boot();
@@ -25,11 +26,12 @@ try {
       } else {
         setOfflineUi("caching");
       }
-      // When a fresh SW finishes installing, Workbox fires onOfflineReady;
-      // also mark ready once the worker activates and claims clients.
+      // Workbox onOfflineReady 係正式「預快取完成」信號。
+      // serviceWorker.ready 只代表 SW 啟用，唔等於 precache 齊；只喺有 cache 時先 mark。
       navigator.serviceWorker.ready
-        .then(() => {
-          markOfflineReady();
+        .then(() => hasOfflineCache())
+        .then((ok) => {
+          if (ok) markOfflineReady();
         })
         .catch(() => {});
     },

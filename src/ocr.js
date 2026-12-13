@@ -67,7 +67,16 @@ export async function debugCropOcr(blob, box, psm = 6, whitelist = "0123456789-:
 
 export async function ensureOcr() {
   if (status.ok && workerPromise) return status;
-  if (status.tried && !status.ok && !status.loading) return status;
+  /* 載入中：共用同一個 promise，唔好再開第二個 worker */
+  if (status.loading && workerPromise) {
+    try {
+      await workerPromise;
+    } catch (_) {
+      /* status 已喺外層 catch 更新 */
+    }
+    return status;
+  }
+  /* 之前失敗過：允許重試（短暫網絡／快取錯唔使整頁 reload） */
   status.tried = true;
   status.loading = true;
   status.msg = "";
@@ -1225,11 +1234,13 @@ export async function readBoxId(blob, opts = {}) {
   }
 
   got = pickBest(votes, preferWaybill);
-  // After all crops: allow colon9 winners (9+repeat) — early-accept still requires true 10-digit colon
+  // After all crops: allow colon9 winners (9+repeat) — early-accept still requires true 10-digit colon.
+  // 爆箱（preferWaybill）唔好用呢個 box colon9 後備，否則會填咗箱號而唔係 waybill。
   const okv = !!(
     got &&
     (acceptGot(got) ||
-      (got.kind === "box" &&
+      (!preferWaybill &&
+        got.kind === "box" &&
         !/-\d$/.test(got.value) &&
         got.colon9 >= 3 &&
         got.n >= 5))
