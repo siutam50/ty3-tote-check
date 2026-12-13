@@ -178,12 +178,8 @@ function upgradeState(d) {
     if (nm === "" || OLD_SECNAMES.indexOf(nm) >= 0) s3.name = "Goodsin";
   }
 
-  /* 2) reasons：升到 schema 5 清單（箱內污漕/有塵埃）；自訂項保留 */
-  var reasonsOutOfDate =
-    prevVer < 5 ||
-    !Array.isArray(d.reasons) ||
-    d.reasons.length !== S_DEFAULT_REASONS.length ||
-    !S_DEFAULT_REASONS.every(function (r) { return d.reasons.indexOf(r) >= 0; });
+  /* 2) reasons：只在 schema < 5 時升到預設清單；schema 5+ 尊重用戶自訂（可刪預設項） */
+  var reasonsOutOfDate = prevVer < 5 || !Array.isArray(d.reasons);
   if (reasonsOutOfDate) {
     var old = Array.isArray(d.reasons) ? d.reasons : [];
     /* 舊清單的項全部是歷史版本，一律丟棄（其 fail 紀錄已由 REASON_MAP 對應） */
@@ -349,6 +345,30 @@ function idbAllEntries() {
   });
 }
 
+/** 刪一組暫存相片（IndexedDB + object URL） */
+function deletePhotoIds(pids) {
+  (pids || []).forEach(function (pid) {
+    if (!pid) return;
+    try { idbDel(pid); } catch (e) {}
+    try {
+      if (photoURLs[pid]) {
+        URL.revokeObjectURL(photoURLs[pid]);
+        delete photoURLs[pid];
+      }
+    } catch (e) {}
+  });
+}
+
+function failPhotoIds(fails) {
+  var pids = [];
+  (fails || []).forEach(function (f) {
+    if (!f) return;
+    (f.photos || []).forEach(function (p) { pids.push(p); });
+    (f.boxPhotos || []).forEach(function (p) { pids.push(p); });
+  });
+  return pids;
+}
+
 /** 刪超過 48 小時嘅暫存相，並清走 fail 紀錄入面嘅死 pid */
 function purgeExpiredPhotos() {
   var cutoff = Date.now() - PHOTO_TTL_MS;
@@ -361,8 +381,9 @@ function purgeExpiredPhotos() {
         jobs.push(idbDel(e.key));
         return;
       }
-      /* at===0 舊資料：當係有效，下次寫入會帶 timestamp；唔即刻殺 */
-      if (e.rec.at && e.rec.at < cutoff) {
+      /* at===0／缺 timestamp 舊資料：當已過期（否則永遠唔會清） */
+      var at = e.rec.at | 0;
+      if (!at || at < cutoff) {
         dead[e.key] = true;
         jobs.push(idbDel(e.key));
         try {
@@ -964,6 +985,21 @@ function removePhoto(pid) {
 
 function closeFailSheet() {
   $("maskFail").classList.remove("on");
+  if (pending) {
+    /* 取消時清走今次新加嘅 staged blobs；編輯中保留原本已存嘅 pid */
+    var keep = {};
+    if (pending.editId) {
+      for (var i = 0; i < S.fails.length; i++) {
+        if (S.fails[i].id === pending.editId) {
+          (S.fails[i].photos || []).forEach(function (p) { keep[p] = true; });
+          (S.fails[i].boxPhotos || []).forEach(function (p) { keep[p] = true; });
+          break;
+        }
+      }
+    }
+    var staged = [].concat(pending.photos || [], pending.boxPhotos || []);
+    deletePhotoIds(staged.filter(function (pid) { return !keep[pid]; }));
+  }
   pending = null;
 }
 
@@ -1079,6 +1115,8 @@ function resetSection() {
   var c = cur();
   if (!c) return;
   if (!confirm("重設「" + c.name + "」的 pass 同 fail 數？\n（相片紀錄亦會一併移除）")) return;
+  var dropped = S.fails.filter(function (f) { return f.secId === c.id; });
+  deletePhotoIds(failPhotoIds(dropped));
   c.pass = 0; c.fail = 0;
   S.fails = S.fails.filter(function (f) { return f.secId !== c.id; });
   S.undo = S.undo.filter(function (u) { return u.secId !== c.id; });
@@ -1088,6 +1126,7 @@ function resetSection() {
 
 function resetAllSections() {
   if (!confirm("重設所有 section 的 pass 同 fail 數？\n（今日全部相片紀錄亦會一併移除）")) return;
+  deletePhotoIds(failPhotoIds(S.fails));
   S.sections.forEach(function (s) { s.pass = 0; s.fail = 0; });
   S.fails = [];
   S.undo = [];
@@ -1430,9 +1469,11 @@ function renderExport() {
   var warns = [];
   S.sections.forEach(function (s) {
     var noPhoto = failsFor(s.id).filter(function (f) {
-      return !f.photos || !f.photos.length;
+      var missProblem = !f.photos || !f.photos.length;
+      var missBox = !f.boxPhotos || !f.boxPhotos.length;
+      return missProblem || missBox;
     }).length;
-    if (noPhoto > 0) warns.push(esc(s.name) + "：" + noPhoto + " 隻 fail 未影相");
+    if (noPhoto > 0) warns.push(esc(s.name) + "：" + noPhoto + " 隻 fail 未齊相（問題相／箱號相）");
   });
   var tot = S.sections.reduce(function (a, s) { return a + s.pass + s.fail; }, 0);
   var totFail = S.sections.reduce(function (a, s) { return a + s.fail; }, 0);
@@ -1551,7 +1592,7 @@ function saveSettings() {
 
 function clearAll() {
   if (!confirm("清空今日所有 pass / fail 數字同相片紀錄？")) return;
-  var keep = { date: S.date, sections: S.sections, reasons: S.reasons };
+  deletePhotoIds(failPhotoIds(S.fails));
   S.sections.forEach(function (s) { s.pass = 0; s.fail = 0; });
   S.fails = []; S.undo = [];
   histDropDate(S.date);          /* 清空當日亦要清走歷史，否則會殘留舊數字 */
@@ -1638,6 +1679,7 @@ function histDropDate(dt) {
 /* 跨日：舊紀錄存歷史，畫面歸零開新一日 */
 function startNewDay() {
   snapshotDay();
+  deletePhotoIds(failPhotoIds(S.fails));
   S.sections.forEach(function (s) { s.pass = 0; s.fail = 0; });
   S.fails = [];
   S.undo = [];
@@ -1691,6 +1733,43 @@ function backupAll() {
   toast("已備份 " + p.days.length + " 日（" + tot + " 隻 tote）");
 }
 
+/** 把備份日（counts + fail stubs）套用到 live state；相片喺備份入面無 blob */
+function applyDayToLive(d) {
+  if (!d || !Array.isArray(d.sections)) return false;
+  d.sections.forEach(function (ds) {
+    if (!ds || !ds.name) return;
+    for (var i = 0; i < S.sections.length; i++) {
+      if (S.sections[i].name === ds.name) {
+        S.sections[i].pass = ds.pass | 0;
+        S.sections[i].fail = ds.fail | 0;
+        break;
+      }
+    }
+  });
+  if (Array.isArray(d.fails)) {
+    S.fails = d.fails.map(function (f) {
+      var secId = S.sections[0] ? S.sections[0].id : "s0";
+      for (var i = 0; i < S.sections.length; i++) {
+        if (S.sections[i].name === (f && f.sec)) { secId = S.sections[i].id; break; }
+      }
+      return {
+        id: uid(),
+        secId: secId,
+        reason: (f && f.reason) || "其他",
+        caption: (f && f.caption) || "",
+        photos: [],
+        boxPhotos: [],
+        boxNo: ""
+      };
+    });
+  } else {
+    S.fails = [];
+  }
+  S.undo = [];
+  if (d.date) S.date = d.date;
+  return true;
+}
+
 function restoreAll(file) {
   if (!file) return;
   var fr = new FileReader();
@@ -1704,7 +1783,13 @@ function restoreAll(file) {
     var curDates = {};
     cur.forEach(function (d) { curDates[d.date] = 1; });
     var add = 0, skip = 0;
-    o.days.forEach(function (d) {
+    /* 備份有獨立 today：一併併入歷史（唔覆蓋已有日子） */
+    var incoming = o.days.slice();
+    if (o.today && o.today.date && Array.isArray(o.today.sections)) {
+      var todayInDays = incoming.some(function (d) { return d && d.date === o.today.date; });
+      if (!todayInDays) incoming.push(o.today);
+    }
+    incoming.forEach(function (d) {
       if (!d || !d.date || !Array.isArray(d.sections)) { skip++; return; }
       if (curDates[d.date]) { skip++; return; }   /* 唔覆蓋現有日子 */
       cur.push(d); curDates[d.date] = 1; add++;
@@ -1713,9 +1798,25 @@ function restoreAll(file) {
     histStore(cur);
     if (Array.isArray(o.reasons) && o.reasons.length) {
       S.reasons = o.reasons.slice();
-      saveState();
     }
-    toast("還原完成：新增 " + add + " 日，" + skip + " 日已存在／略過");
+    /* 還原 live today：備份 today（或同日歷史）→ 套用 pass/fail（現況空白先寫入，唔覆蓋） */
+    var liveSrc = null;
+    if (o.today && o.today.date && Array.isArray(o.today.sections)) liveSrc = o.today;
+    else {
+      for (var i = 0; i < incoming.length; i++) {
+        if (incoming[i] && incoming[i].date === S.date) { liveSrc = incoming[i]; break; }
+      }
+    }
+    var liveApplied = false;
+    /* 畫面今日空白先套用，避免覆蓋進行中計數；相片備份無 blob 只還原數字／fail stub */
+    if (liveSrc && isEmptyDay(dayFromState())) {
+      liveApplied = applyDayToLive(liveSrc);
+    }
+    saveState();
+    render();
+    $("btnDate").textContent = dmy(S.date);
+    toast("還原完成：新增 " + add + " 日，" + skip + " 日已存在／略過"
+      + (liveApplied ? "；已還原今日計數" : ""));
   };
   fr.readAsText(file);
 }
