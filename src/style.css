@@ -252,6 +252,7 @@
 .camRow .thumbs { margin: 0 0 6px; }
 .camRow .cam { font-size: 12px; padding: 9px 6px; }
 .camRow .cam.locked { opacity: .5; }
+.camRow .cam-upload { margin-top: 6px; margin-bottom: 0; }
 .camRow .cam.boxWarn { border: 2px solid #f59e0b !important; background: rgba(245,158,11,.12) !important; }
 
 /* ---------- PPT preview sheet ---------- */

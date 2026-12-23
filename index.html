@@ -143,6 +143,10 @@
           <span id="camTxt">📷 影問題相（一禁即開相機）</span>
           <input type="file" id="fileInput" accept="image/*" capture="environment" style="display:none">
         </label>
+        <label class="cam cam-upload" id="uploadLabel">
+          <span id="uploadTxt">🖼️ 從相簿上載問題相</span>
+          <input type="file" id="uploadInput" accept="image/*" multiple style="display:none">
+        </label>
       </div>
       <div class="camCol">
         <div class="camHd">② 箱號／Waybill 相（必須 1 張 · 離線自動讀）</div>
@@ -150,6 +154,10 @@
         <label class="cam" id="boxLabel">
           <span id="boxTxt">📷 影箱號相（一禁即開相機）</span>
           <input type="file" id="boxInput" accept="image/*" capture="environment" style="display:none">
+        </label>
+        <label class="cam cam-upload" id="boxUploadLabel">
+          <span id="boxUploadTxt">🖼️ 從相簿上載箱號相</span>
+          <input type="file" id="boxUploadInput" accept="image/*" style="display:none">
         </label>
         <label class="capLabel" for="boxNoInput" style="margin-top:10px">箱號／Waybill（填咗會自動印入 PPT）</label>
         <div id="boxOcrTag" class="ocrTag" style="display:none"></div>

@@ -372,7 +372,10 @@ function failPhotoIds(fails) {
 /** 刪超過 48 小時嘅暫存相，並清走 fail 紀錄入面嘅死 pid */
 function purgeExpiredPhotos() {
   var cutoff = Date.now() - PHOTO_TTL_MS;
+  /* 唔好用 `at | 0`：Date.now() 超過 32-bit，ToInt32 會變成負數，開頁就當過期刪光 */
   return idbAllEntries().then(function (entries) {
+    var live = {};
+    failPhotoIds(S.fails).forEach(function (p) { if (p) live[p] = true; });
     var dead = {};
     var jobs = [];
     entries.forEach(function (e) {
@@ -381,9 +384,18 @@ function purgeExpiredPhotos() {
         jobs.push(idbDel(e.key));
         return;
       }
-      /* at===0／缺 timestamp 舊資料：當已過期（否則永遠唔會清） */
-      var at = e.rec.at | 0;
-      if (!at || at < cutoff) {
+      var at = Number(e.rec.at) || 0;
+      /* 缺 timestamp 舊資料：仍被今日 fail 引用就補 timestamp；否則過期清走 */
+      if (!at) {
+        if (live[e.key] && e.rec.blob) {
+          jobs.push(idbPut(e.key, e.rec.blob));
+        } else {
+          dead[e.key] = true;
+          jobs.push(idbDel(e.key));
+        }
+        return;
+      }
+      if (at < cutoff) {
         dead[e.key] = true;
         jobs.push(idbDel(e.key));
         try {
@@ -872,10 +884,16 @@ function syncGate() {
   var hasB = !!(pending && pending.boxPhotos && pending.boxPhotos.length);
   var lbl = $("camLabel"), inp = $("fileInput"), sb = $("btnSaveFail"), note = $("gateNote");
   var bl = $("boxLabel"), bi = $("boxInput");
+  var ul = $("uploadLabel"), ui = $("uploadInput");
+  var bul = $("boxUploadLabel"), bui = $("boxUploadInput");
   if (lbl) lbl.classList.toggle("locked", !hasR);
   if (inp) inp.disabled = !hasR;
+  if (ul) ul.classList.toggle("locked", !hasR);
+  if (ui) ui.disabled = !hasR;
   if (bl) bl.classList.toggle("locked", !hasR);
   if (bi) bi.disabled = !hasR;
+  if (bul) bul.classList.toggle("locked", !hasR);
+  if (bui) bui.disabled = !hasR;
   /* reason + 問題相 + 箱號相，三樣齊才准確認 */
   if (sb) sb.disabled = !(hasR && hasP && hasB);
   var t = $("camTxt");
@@ -1944,19 +1962,39 @@ function bootImpl() {
 
   $("btnCancelFail").onclick = closeFailSheet;
   $("btnSaveFail").onclick = saveFail;
-  $("camLabel").onclick = function (e) {
+  function gatePhotoPick(e) {
     if (pending && !pending.reason) {
       e.preventDefault();
       toast("請先揀 fail reason，然後再加相");
       $("reasonChips").scrollIntoView({ block: "center" });
+    }
+  }
+  $("camLabel").onclick = gatePhotoPick;
+  var upl = $("uploadLabel");
+  if (upl) upl.onclick = gatePhotoPick;
+  var bul = $("boxUploadLabel");
+  if (bul) bul.onclick = function (e) {
+    if (pending && !pending.reason) {
+      e.preventDefault();
+      toast("請先揀 fail reason");
     }
   };
   $("fileInput").onchange = function (e) {
     handleFiles(e.target.files);
     e.target.value = "";
   };
+  var uin = $("uploadInput");
+  if (uin) uin.onchange = function (e) {
+    handleFiles(e.target.files);
+    e.target.value = "";
+  };
   var bi = $("boxInput");
   if (bi) bi.onchange = function (e) {
+    handleBoxFiles(e.target.files);
+    e.target.value = "";
+  };
+  var bui = $("boxUploadInput");
+  if (bui) bui.onchange = function (e) {
     handleBoxFiles(e.target.files);
     e.target.value = "";
   };
