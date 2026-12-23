@@ -54,7 +54,8 @@ assert(app.includes("function deletePhotoIds"), "#6 deletePhotoIds");
 assert(app.includes("deletePhotoIds(failPhotoIds(dropped))"), "#6 resetSection deletes blobs");
 assert(app.includes("deletePhotoIds(failPhotoIds(S.fails))"), "#6 reset/clear/newday delete blobs");
 assert(app.includes("staged.filter"), "#6 closeFailSheet cleans staged");
-assert(/var at = e\.rec\.at \| 0;\s*if \(!at \|\| at < cutoff\)/.test(app), "#6 legacy at===0 expires");
+assert(/var at = Number\(e\.rec\.at\) \|\| 0;/.test(app), "#6 photo ttl uses Number(at), not 32-bit |0");
+assert(!/e\.rec\.at \| 0/.test(app), "#6 must not coerce timestamps with |0");
 
 /* #8 no CDN in worker */
 assert(!worker.includes("cdn.jsdelivr.net"), "#8 worker has no jsdelivr CDN");
