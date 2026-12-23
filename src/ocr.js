@@ -762,7 +762,7 @@ function isValidWaybill(value) {
   return /^TA\d{8,}(?:-\d)?$/i.test(String(value || ""));
 }
 
-function pickBest(votes, preferWaybill) {
+function pickBest(votes, preferWaybill, preferSuffix = false) {
   let list = Object.values(votes).filter((item) => {
     if (item.kind === "waybill") return isValidWaybill(item.value);
     return isValidBoxId(item.value);
@@ -793,6 +793,8 @@ function pickBest(votes, preferWaybill) {
     const bare = i.value.replace(/-\d$/, "");
     const twin = votes[bare];
     if (!twin) return false;
+    // Yellow tote prints the -N suffix on the same line; keep it when it ties/beats bare.
+    if (preferSuffix) return i.n >= 8 && i.n >= twin.n;
     return i.n >= twin.n + 3;
   });
   // If -N won, drop the bare twin
@@ -1009,6 +1011,113 @@ function looksLikeYellowTote(cv) {
   }
 }
 
+function isYellowPx(r, g, b) {
+  return r > 140 && g > 120 && b < 110 && (r + g) / 2 - b > 45;
+}
+
+function isBluePx(r, g, b) {
+  return b > 110 && b > r + 25 && b > g + 10 && r < 140;
+}
+
+/** Downsampled colour blobs so a warehouse photo of one/two totes can be cropped. */
+function findColourBlobs(cv, pred, minFrac = 0.045) {
+  try {
+    const W = cv.width;
+    const H = cv.height;
+    const scale = Math.max(1, Math.round(Math.max(W, H) / 96));
+    const w = Math.max(8, Math.ceil(W / scale));
+    const h = Math.max(8, Math.ceil(H / scale));
+    const tmp = document.createElement("canvas");
+    tmp.width = w;
+    tmp.height = h;
+    const tx = tmp.getContext("2d", { willReadFrequently: true });
+    tx.drawImage(cv, 0, 0, w, h);
+    const d = tx.getImageData(0, 0, w, h).data;
+    const mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (pred(d[i], d[i + 1], d[i + 2])) mask[y * w + x] = 1;
+      }
+    }
+    const seen = new Uint8Array(w * h);
+    const blobs = [];
+    const stack = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || seen[i]) continue;
+      let minx = w, miny = h, maxx = 0, maxy = 0, area = 0;
+      stack.length = 0;
+      stack.push(i);
+      seen[i] = 1;
+      while (stack.length) {
+        const cur = stack.pop();
+        const x = cur % w;
+        const y = (cur - x) / w;
+        area++;
+        if (x < minx) minx = x;
+        if (y < miny) miny = y;
+        if (x > maxx) maxx = x;
+        if (y > maxy) maxy = y;
+        const neigh = [cur - 1, cur + 1, cur - w, cur + w];
+        for (const n of neigh) {
+          if (n < 0 || n >= mask.length || seen[n] || !mask[n]) continue;
+          const nx = n % w;
+          if (Math.abs(nx - x) + Math.abs(((n - nx) / w) - y) !== 1) continue;
+          seen[n] = 1;
+          stack.push(n);
+        }
+      }
+      const frac = area / (w * h);
+      if (frac < minFrac) continue;
+      const pad = Math.round(scale * 2);
+      const x0 = Math.max(0, minx * scale - pad);
+      const y0 = Math.max(0, miny * scale - pad);
+      const x1 = Math.min(W, (maxx + 1) * scale + pad);
+      const y1 = Math.min(H, (maxy + 1) * scale + pad);
+      blobs.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, frac });
+    }
+    blobs.sort((a, b) => b.frac - a.frac);
+    // JPEG / lighting can split one tote into nearby fragments — merge those.
+    const merged = [];
+    blobs.forEach((b) => {
+      const hit = merged.find((m) => {
+        const gapX = Math.max(0, Math.max(m.x, b.x) - Math.min(m.x + m.w, b.x + b.w));
+        const gapY = Math.max(0, Math.max(m.y, b.y) - Math.min(m.y + m.h, b.y + b.h));
+        return gapX < W * 0.02 && gapY < H * 0.02;
+      });
+      if (!hit) {
+        merged.push({ ...b });
+        return;
+      }
+      const x0 = Math.min(hit.x, b.x);
+      const y0 = Math.min(hit.y, b.y);
+      const x1 = Math.max(hit.x + hit.w, b.x + b.w);
+      const y1 = Math.max(hit.y + hit.h, b.y + b.h);
+      hit.x = x0;
+      hit.y = y0;
+      hit.w = x1 - x0;
+      hit.h = y1 - y0;
+      hit.frac += b.frac;
+    });
+    merged.sort((a, b) => b.frac - a.frac);
+    return merged;
+  } catch (_) {
+    return [];
+  }
+}
+
+function cropBlob(cv, blob) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(40, blob.w);
+  c.height = Math.max(30, blob.h);
+  c.getContext("2d").drawImage(cv, blob.x, blob.y, blob.w, blob.h, 0, 0, c.width, c.height);
+  return c;
+}
+
+function boxBase(value) {
+  return String(value || "").replace(/-\d$/, "");
+}
+
 async function recognize(cv, whitelist, psm) {
   const w = await getWorker();
   await w.setParameters({
@@ -1054,16 +1163,29 @@ export async function readBoxId(blob, opts = {}) {
 
   const raw = await canvasFromBlob(blob);
   // Warehouse photos often frame the dark room + monitor; OCR the bright screen first.
-  const base = detectScreenCanvas(raw);
+  let base = detectScreenCanvas(raw);
+  const yellowBlobs = preferWaybill ? [] : findColourBlobs(raw, isYellowPx);
+  const blueBlobs = preferWaybill ? [] : findColourBlobs(raw, isBluePx);
+  const toteBlobs = yellowBlobs.length ? yellowBlobs : blueBlobs;
+  const preferSuffix = !preferWaybill && (yellowBlobs.length > 0 || looksLikeYellowTote(raw));
+  // One tote filling part of a dark frame: crop to the label so monitor-style crops
+  // don't waste the try budget. Two similar totes: keep going, then refuse if IDs clash.
+  if (toteBlobs.length === 1 && toteBlobs[0].frac < 0.82) {
+    base = cropBlob(raw, toteBlobs[0]);
+  } else if (toteBlobs.length >= 2 && toteBlobs[1].frac >= toteBlobs[0].frac * 0.45) {
+    base = cropBlob(raw, toteBlobs[0]);
+  }
 
   // Fast path: QR / barcode upright first (rotations only if needed)
   for (const src of [base, raw]) {
     tryQr(src, votes);
     tryBarcode(src, votes);
   }
-  let got = pickBest(votes, preferWaybill);
+  let got = pickBest(votes, preferWaybill, preferSuffix);
+  const multiTote =
+    toteBlobs.length >= 2 && toteBlobs[1].frac >= toteBlobs[0].frac * 0.45;
   if (got && got.n >= 3 && /-\d$/.test(got.value)) {
-    if (!preferWaybill || got.kind === "waybill") {
+    if (!multiTote && (!preferWaybill || got.kind === "waybill")) {
       return {
         ok: true,
         value: got.value,
@@ -1084,9 +1206,9 @@ export async function readBoxId(blob, opts = {}) {
         tryBarcode(r, votes);
       });
     }
-    got = pickBest(votes, preferWaybill);
+    got = pickBest(votes, preferWaybill, preferSuffix);
     if (got && got.n >= 3 && /-\d$/.test(got.value)) {
-      if (!preferWaybill || got.kind === "waybill") {
+      if (!multiTote && (!preferWaybill || got.kind === "waybill")) {
         return {
           ok: true,
           value: got.value,
@@ -1114,6 +1236,7 @@ export async function readBoxId(blob, opts = {}) {
         (v) => v.kind === "box" && !/-\d$/.test(v.value) && v.colon > 0
       );
       if (colonBare && !(g.colon > 0)) return false;
+      if (preferSuffix) return !!(twin && g.n >= 8 && g.n >= twin.n);
       return !!(twin && twin.n >= 1 && g.n >= twin.n + 3);
     }
     // True 10-digit colon/label → trust; colon9 (9+repeat) needs more evidence / later picks
@@ -1139,7 +1262,7 @@ export async function readBoxId(blob, opts = {}) {
               : 1.8;
       const txt = await recognize(pad(scale(cv, k), 14), whitelist, psm);
       harvestText(txt, votes, weight);
-      got = pickBest(votes, preferWaybill);
+      got = pickBest(votes, preferWaybill, preferSuffix);
       if (acceptGot(got)) done = true;
     } catch (_) {
       /* continue */
@@ -1153,7 +1276,7 @@ export async function readBoxId(blob, opts = {}) {
       const k = cv.width < 500 ? 2.5 : cv.width < 900 ? 1.8 : 1.4;
       const txt = await recognize(pad(scale(cv, k), 14), WL_WAYBILL, psm);
       harvestText(txt, votes, weight);
-      got = pickBest(votes, preferWaybill);
+      got = pickBest(votes, preferWaybill, preferSuffix);
       if (acceptGot(got)) done = true;
     } catch (_) {
       /* continue */
@@ -1173,7 +1296,7 @@ export async function readBoxId(blob, opts = {}) {
       }
     }
   } else {
-    const yellowTote = looksLikeYellowTote(base);
+    const yellowTote = looksLikeYellowTote(base) || yellowBlobs.length > 0;
     const phone = phoneMonitorCrops(raw);
     const screens = [...phone, ...screenCrops(base)];
 
@@ -1233,10 +1356,38 @@ export async function readBoxId(blob, opts = {}) {
     await runDigits(base, 6, 2, preferWaybill ? WL_WAYBILL : WL_SCREEN);
   }
 
-  got = pickBest(votes, preferWaybill);
+  // Second tote in frame: OCR that crop too, so we don't silently keep the neighbour's id.
+  if (
+    !preferWaybill &&
+    toteBlobs.length >= 2 &&
+    toteBlobs[1].frac >= toteBlobs[0].frac * 0.45
+  ) {
+    const other = cropBlob(raw, toteBlobs[1]);
+    try {
+      const txt = await recognize(pad(scale(other, other.width < 500 ? 2.4 : 1.8), 14), WL_DIGITS, 7);
+      harvestText(txt, votes, 3);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  got = pickBest(votes, preferWaybill, preferSuffix);
+  const bases = {};
+  Object.values(votes).forEach((item) => {
+    if (!item || item.kind !== "box" || !isValidBoxId(item.value)) return;
+    const b = boxBase(item.value);
+    bases[b] = (bases[b] || 0) + item.n;
+  });
+  const ranked = Object.entries(bases).sort((a, b) => b[1] - a[1]);
+  const clash =
+    multiTote &&
+    ranked.length >= 2 &&
+    ranked[1][1] >= 5 &&
+    ranked[1][1] >= ranked[0][1] * 0.4;
   // After all crops: allow colon9 winners (9+repeat) — early-accept still requires true 10-digit colon.
   // 爆箱（preferWaybill）唔好用呢個 box colon9 後備，否則會填咗箱號而唔係 waybill。
   const okv = !!(
+    !clash &&
     got &&
     (acceptGot(got) ||
       (!preferWaybill &&
@@ -1252,6 +1403,10 @@ export async function readBoxId(blob, opts = {}) {
     votes: got ? got.n : 0,
     tried,
     secs: Math.round((Date.now() - t0) / 100) / 10,
-    why: okv ? "ok" : "讀唔到（寧願留白，唔亂填）",
+    why: clash
+      ? "相片入面有多過一個箱號，請影近目標箱再試，或者自己打"
+      : okv
+        ? "ok"
+        : "讀唔到（寧願留白，唔亂填）",
   };
 }

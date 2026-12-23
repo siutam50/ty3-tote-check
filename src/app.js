@@ -1309,7 +1309,7 @@ function autoReadBoxNo(blob) {
         var via = res.why === "qr/barcode" ? "掃碼" : "OCR";
         applyBoxNo(res.value, via + " · " + kindLabel + " · " + res.secs + " 秒 / " + res.tried + " 次");
       } else {
-        ocrTag("讀唔到箱號／Waybill — 請自己打，或者影近啲再試", "#fbbf24");
+        ocrTag((res && res.why) || "讀唔到箱號／Waybill — 請自己打，或者影近啲再試", "#fbbf24");
       }
     });
   }).catch(function (e) {
